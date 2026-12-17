@@ -1,6 +1,6 @@
 """
 Hull-White / Cox-Ross-Rubinstein (CRR) Binomial Lattice Model for ESOP Valuation.
-Complies with US GAAP ASC 718, IFRS 2, and Ind AS 102 share-based payment standards.
+Follows US GAAP ASC 718, IFRS 2, and Ind AS 102 share-based payment standards.
 Supports:
 - Pre-vesting forfeiture rate
 - Vesting lockup barrier (no exercise prior to vesting date)

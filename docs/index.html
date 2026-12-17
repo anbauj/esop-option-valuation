@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESOP Option Valuation: Black–Scholes vs Hull–White Lattice</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+:root{--bg:#0f1419;--panel:#171d24;--line:#2a323c;--txt:#e6e9ed;--mut:#9aa4af;--blue:#257de0;--orange:#f47230;--green:#00b894;--gold:#f2a600}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1050px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:2rem;line-height:1.2;margin:.2em 0}h2{margin-top:2.4em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+.sub{color:var(--mut);font-size:1.05rem}a{color:#6fb1ff}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi b{display:block;font-size:1.6rem}.kpi span{color:var(--mut);font-size:.85rem}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 22px}
+.ctl label{font-size:.9rem;color:var(--mut)}.ctl output{color:var(--txt);font-weight:600;float:right}
+input[type=range]{width:100%;accent-color:var(--blue)}
+table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+img{max-width:100%;border-radius:8px;background:#fff}
+.note{color:var(--mut);font-size:.9rem}.plot{height:380px}
+</style>
+</head>
+<body><main>
+<p class="sub">Derivatives · Employee stock options · Python + in-browser lattice</p>
+<h1>What is an employee stock option really worth?</h1>
+<p class="sub">A plain Black–Scholes price assumes the holder waits until expiry. Employees can't exercise before vesting, often leave the company, and tend to exercise early once the stock has run up. This project prices those behaviours with a Hull–White (2004) binomial lattice and checks it against Black–Scholes and Monte Carlo. Every number on this page is computed live in your browser.</p>
+
+<div class="grid" id="kpis"></div>
+
+<h2>1 · Try it</h2>
+<div class="panel">
+<div class="ctl" id="ctl"></div>
+<p class="note" id="haircut"></p>
+</div>
+<div class="grid" style="grid-template-columns:1fr 1fr">
+<div class="panel"><div id="pVol" class="plot"></div></div>
+<div class="panel"><div id="pM" class="plot"></div></div>
+</div>
+<div class="panel"><div id="pTree" class="plot" style="height:430px"></div>
+<p class="note">Each cell is a node of the lattice (time across, stock price up). Grey: before vesting, no exercise allowed. Orange: the employee exercises because the stock hit \(M\times K\). Blue: held. The value of the option is the risk-neutral expectation of these decisions.</p></div>
+
+<h2>2 · The models</h2>
+<div class="panel">
+<p><b>Black–Scholes–Merton</b>, European call with dividend yield \(q\):</p>
+$$C = S e^{-qT}N(d_1) - K e^{-rT}N(d_2),\qquad d_{1,2}=\frac{\ln(S/K)+(r-q\pm\tfrac12\sigma^2)T}{\sigma\sqrt T}$$
+<p><b>"Simplified" expected term</b> (SEC SAB 107): replace \(T\) by \((T_{vest}+T)/2\). A quick heuristic, not a model of behaviour.</p>
+<p><b>Hull–White lattice</b>: a Cox–Ross–Rubinstein tree with \(u=e^{\sigma\sqrt{\Delta t}}\), \(d=1/u\), \(p=\frac{e^{(r-q)\Delta t}-d}{u-d}\), valued backwards with three overrides:</p>
+<ul>
+<li>Before vesting: no exercise, and the option survives a step with probability \(e^{-\lambda_{pre}\Delta t}\) (otherwise forfeited, value 0).</li>
+<li>After vesting, if \(S \ge M K\): exercised immediately (value \(S-K\)). This is the "suboptimal early exercise" multiple.</li>
+<li>Otherwise the employee leaves with probability \(1-e^{-\lambda_{post}\Delta t}\) and must exercise (or lose it if out of the money); if they stay, the option is held or exercised optimally.</li>
+</ul>
+$$V_{i,j} = (1-\pi)\max\!\big(S_{i,j}-K,\; e^{-r\Delta t}[pV_{i+1,j+1}+(1-p)V_{i+1,j}]\big) + \pi\,(S_{i,j}-K)^+$$
+<p><b>Monte Carlo</b> (Python only, 50,000 GBM paths with the same rules) is used as an independent check of the lattice.</p>
+</div>
+
+<h2>3 · Base-case results (from the Python engine)</h2>
+<div class="panel"><table>
+<tr><th>Method</th><th>Fair value</th><th>vs contractual BS</th></tr>
+<tr><td>Black–Scholes, full 7-year term</td><td>$45.02</td><td>—</td></tr>
+<tr><td>Black–Scholes, SAB 107 expected term (5 yrs)</td><td>$38.38</td><td>−14.7%</td></tr>
+<tr><td>Hull–White lattice (100 steps)</td><td>$37.51</td><td>−16.7%</td></tr>
+<tr><td>Monte Carlo, 50,000 paths</td><td>$37.77 ± 0.17</td><td>−16.1%</td></tr>
+</table>
+<p class="note">S = K = $100, T = 7 years, 3-year vesting, r = 6.5%, σ = 35%, q = 1%, M = 2.0, 3% pre-vesting forfeiture, 2% post-vesting exit rate. The lattice and Monte Carlo agree within about 1.5 standard errors; the remaining gap is mostly lattice discretisation of the barrier.</p></div>
+<img src="img/model_comparison_benchmark.png" alt="Model comparison">
+<p></p><img src="img/volatility_exercise_sensitivity.png" alt="Volatility and exercise sensitivity">
+<p></p><img src="img/monte_carlo_outcome_distribution.png" alt="Monte Carlo outcomes">
+
+<h2>4 · What I learned</h2>
+<div class="panel"><ul>
+<li>Behaviour, not volatility, drives most of the gap from Black–Scholes: early exercise at \(M=2\) removes the most valuable right tail.</li>
+<li>The SAB 107 shortcut lands close to the lattice in the base case, but the agreement is a coincidence of parameters. Move \(M\) or σ above and the two separate.</li>
+<li>Lower \(M\) lowers value monotonically; as \(M\to\infty\) and exit rates → 0 the lattice converges to an American call, which with a small dividend is close to Black–Scholes.</li>
+<li>Limitations: constant volatility and rates, exit rates independent of the stock price, and no dilution adjustment. Inputs are illustrative, not a valuation of any real company's grants.</li>
+</ul></div>
+<p class="note">Educational project, not accounting or investment advice. Code: <a href="https://github.com/anbauj/esop-option-valuation">github.com/anbauj/esop-option-valuation</a></p>
+</main>
+<script>
+const P={S:100,K:100,T:7,V:3,r:.065,s:.35,q:.01,M:2,f:.03,e:.02};
+const defs=[["S","Stock price ($)",20,300,1],["K","Strike ($)",20,300,1],["T","Contractual term (yrs)",1,10,.5],["V","Vesting (yrs)",0,5,.5],["s","Volatility σ",.1,.9,.01],["r","Risk-free rate r",0,.12,.005],["q","Dividend yield q",0,.06,.0025],["M","Early-exercise multiple M",1.1,5,.1],["f","Pre-vest forfeiture /yr",0,.25,.005],["e","Post-vest exit /yr",0,.25,.005]];
+const pct=k=>"srqfe".includes(k);
+function N(x){const t=1/(1+.2316419*Math.abs(x)),d=.3989423*Math.exp(-x*x/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p}
+function bs(S,K,T,r,s,q){if(T<=0)return Math.max(0,S-K);const d1=(Math.log(S/K)+(r-q+s*s/2)*T)/(s*Math.sqrt(T));return S*Math.exp(-q*T)*N(d1)-K*Math.exp(-r*T)*N(d1-s*Math.sqrt(T))}
+function hw(o,n=100,keep=false){const{S,K,T,V,r,s,q,M,f,e}=o,dt=T/n,u=Math.exp(s*Math.sqrt(dt)),d=1/u,p=(Math.exp((r-q)*dt)-d)/(u-d),df=Math.exp(-r*dt),ps=Math.exp(-f*dt),pe=1-Math.exp(-e*dt),vs=Math.ceil(V/dt-1e-9),B=M*K;
+ let v=[];for(let j=0;j<=n;j++)v.push(Math.max(0,S*u**j*d**(n-j)-K));const reg=[];
+ for(let i=n-1;i>=0;i--){const nv=[],rg=[];for(let j=0;j<=i;j++){const st=S*u**j*d**(i-j),iv=Math.max(0,st-K),c=df*(p*v[j+1]+(1-p)*v[j]);
+  if(i<vs){nv.push(ps*c);rg.push(0)}else if(st>=B){nv.push(iv);rg.push(2)}else{nv.push((1-pe)*Math.max(iv,c)+pe*iv);rg.push(1)}}
+  v=nv;if(keep)reg.unshift(rg)}
+ return keep?{v:v[0],reg,u,d}:v[0]}
+const lay=(t,x,y)=>({title:{text:t,font:{size:14}},paper_bgcolor:"#171d24",plot_bgcolor:"#171d24",font:{color:"#e6e9ed"},margin:{l:55,r:15,t:40,b:45},xaxis:{title:x,gridcolor:"#2a323c"},yaxis:{title:y,gridcolor:"#2a323c"},legend:{orientation:"h",y:-.25}});
+const ctl=document.getElementById("ctl");
+defs.forEach(([k,l,a,b,st])=>{ctl.insertAdjacentHTML("beforeend",`<div><label>${l} <output id="o_${k}"></output></label><input type="range" id="i_${k}" min="${a}" max="${b}" step="${st}" value="${P[k]}"></div>`);
+ document.getElementById("i_"+k).addEventListener("input",ev=>{P[k]=+ev.target.value;draw()})});
+function fmt(k){return pct(k)?(P[k]*100).toFixed(1)+"%":P[k]}
+function draw(){defs.forEach(([k])=>document.getElementById("o_"+k).textContent=fmt(k));
+ if(P.V>P.T){P.V=P.T}
+ const b=bs(P.S,P.K,P.T,P.r,P.s,P.q),se=bs(P.S,P.K,(P.V+P.T)/2,P.r,P.s,P.q),h=hw(P,200);
+ document.getElementById("kpis").innerHTML=[["Black–Scholes (full term)",b,"#257de0"],["Black–Scholes (SAB 107 term)",se,"#f2a600"],["Hull–White lattice",h,"#00b894"]].map(([l,x,c])=>`<div class="kpi"><span>${l}</span><b style="color:${c}">$${x.toFixed(2)}</b></div>`).join("");
+ document.getElementById("haircut").textContent=`Employee behaviour cuts the value by ${((1-h/b)*100).toFixed(1)}% relative to plain Black–Scholes (lattice uses 200 steps).`;
+ const vols=[],a=[],c=[],z=[];for(let s=.1;s<=.901;s+=.025){vols.push(s*100);a.push(bs(P.S,P.K,P.T,P.r,s,P.q));c.push(bs(P.S,P.K,(P.V+P.T)/2,P.r,s,P.q));z.push(hw({...P,s},120))}
+ Plotly.react("pVol",[{x:vols,y:a,name:"BS full term",line:{color:"#257de0"}},{x:vols,y:c,name:"BS SAB 107",line:{color:"#f2a600",dash:"dot"}},{x:vols,y:z,name:"Hull–White",line:{color:"#00b894",width:3}}],lay("Value vs volatility","σ (%)","$ per option"),{displayModeBar:false,responsive:true});
+ const ms=[],mv=[];for(let m=1.1;m<=5.01;m+=.1){ms.push(m);mv.push(hw({...P,M:m},120))}
+ Plotly.react("pM",[{x:ms,y:mv,name:"Hull–White",line:{color:"#00b894",width:3}},{x:[1.1,5],y:[b,b],name:"BS full term",line:{color:"#257de0",dash:"dash"}}],lay("Value vs early-exercise multiple","M (exercise when S ≥ M·K)","$ per option"),{displayModeBar:false,responsive:true});
+ const n=40,t=hw(P,n,true),xs=[],ys=[],cs=[];
+ t.reg.forEach((row,i)=>row.forEach((g,j)=>{xs.push(i*P.T/n);ys.push(P.S*t.u**j*t.d**(i-j));cs.push(["#55606b","#257de0","#f47230"][g])}));
+ Plotly.react("pTree",[{x:xs,y:ys,mode:"markers",marker:{color:cs,size:6},hoverinfo:"x+y",showlegend:false},{x:[0,P.T],y:[P.M*P.K,P.M*P.K],mode:"lines",line:{color:"#f47230",dash:"dot"},name:"M·K barrier"}],{...lay("Exercise map of the lattice (40 steps)","years","stock price ($)"),yaxis:{type:"log",title:"stock price ($, log)",gridcolor:"#2a323c"}},{displayModeBar:false,responsive:true});
+}
+draw();
+</script>
+</body></html>

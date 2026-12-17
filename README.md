@@ -1,6 +1,6 @@
 # Quantitative ESOP & Financial Instrument Valuation Engine
-> Compliant with **US GAAP ASC 718**, **IFRS 2**, and **Ind AS 102** (Share-Based Payments).  
-> Built for Corporate Valuation Services, Financial Advisory, and Equity Research Engagements.
+> Follows the fair-value methodology of **US GAAP ASC 718**, **IFRS 2** and **Ind AS 102** (share-based payments). Educational project.  
+> **Live interactive site:** https://anbauj.github.io/esop-option-valuation/
 
 ---
 
@@ -28,7 +28,7 @@ It automatically produces:
 | :--- | :---: | :---: | :--- |
 | **Black-Scholes (Contractual Life)** | **$45.02** | Baseline (0.0%) | Unadjusted standard model (overstates fair value) |
 | **Black-Scholes (Expected Term SAB 107)** | **$38.38** | -14.7% | SEC simplified heuristic |
-| **Hull-White Binomial Lattice** | **$37.51** | **-16.7%** | **ASC 718 Benchmark Recommendation** |
+| **Hull-White Binomial Lattice** | **$37.51** | **-16.7%** | Behaviour-aware lattice (Hull–White 2004) |
 | **Monte Carlo Simulation (50,000 paths)** | **$37.77** | -16.1% | Numerical verification (Std Error: ±$0.17) |
 
 ---
