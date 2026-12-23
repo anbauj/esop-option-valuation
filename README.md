@@ -1,4 +1,6 @@
 # Quantitative ESOP & Financial Instrument Valuation Engine
+
+> **Independent personal project.** Built on my own initiative as a student. It was not commissioned by, done for, affiliated with or endorsed by any company or organisation named here. Company data is from public sources or is synthetic.
 > Follows the fair-value methodology of **US GAAP ASC 718**, **IFRS 2** and **Ind AS 102** (share-based payments). Educational project.  
 > **Live interactive site:** https://anbauj.github.io/esop-option-valuation/
 
