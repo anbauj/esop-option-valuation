@@ -2,6 +2,11 @@
 > Follows the fair-value methodology of **US GAAP ASC 718**, **IFRS 2** and **Ind AS 102** (share-based payments). Educational project.  
 > **Live interactive site:** https://anbauj.github.io/esop-option-valuation/
 
+<!-- hero -->
+<img src="docs/img/model_comparison_benchmark.png" alt="Fair value under Black-Scholes, SAB 107, the Hull-White lattice and Monte Carlo" width="760">
+
+*Fair value under Black-Scholes, SAB 107, the Hull-White lattice and Monte Carlo.*
+
 ---
 
 ## Overview
