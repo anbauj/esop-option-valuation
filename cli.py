@@ -9,7 +9,7 @@ import os
 import sys
 
 from models.black_scholes import black_scholes_call, calculate_greeks
-from models.binomial_lattice import esop_hull_white_lattice
+from models.binomial_lattice import aligned_steps, esop_hull_white_lattice
 from models.monte_carlo import esop_monte_carlo
 from utils.excel_export import export_valuation_to_excel
 from utils.charting import generate_valuation_plots
@@ -26,13 +26,13 @@ def run_full_valuation(
     early_exercise_multiple: float = 2.0,
     pre_vesting_forfeiture_rate: float = 0.03,
     post_vesting_turnover_rate: float = 0.02,
-    lattice_steps: int = 100,
+    lattice_steps: int = 300,
     mc_simulations: int = 50000,
     output_dir: str = "reports"
 ):
     print("=" * 78)
-    print("      KROLL-ALIGNED ESOP & FINANCIAL INSTRUMENT VALUATION ENGINE      ")
-    print("   Standard: US GAAP ASC 718 / IFRS 2 / Ind AS 102 (Share-Based Payments)   ")
+    print("               EMPLOYEE STOCK OPTION (ESOP) VALUATION               ")
+    print("   Independent personal project, for learning. Not accounting advice.   ")
     print("=" * 78)
 
     inputs = {
@@ -75,6 +75,7 @@ def run_full_valuation(
     }
 
     # 2. Hull-White Enhanced Binomial Lattice
+    lattice_steps = aligned_steps(S, K, T, vesting_years, sigma, early_exercise_multiple, lattice_steps)
     print(f"[+] Solving Hull-White Binomial Lattice ({lattice_steps} time steps)...")
     lattice_results = esop_hull_white_lattice(
         S=S, K=K, T=T, vesting_years=vesting_years,
@@ -92,6 +93,7 @@ def run_full_valuation(
         r=r, sigma=sigma, q=q,
         early_exercise_multiple=early_exercise_multiple,
         pre_vesting_forfeiture_rate=pre_vesting_forfeiture_rate,
+        post_vesting_turnover_rate=post_vesting_turnover_rate,
         num_simulations=mc_simulations
     )
 
@@ -110,7 +112,7 @@ def run_full_valuation(
                 early_exercise_multiple=m,
                 pre_vesting_forfeiture_rate=pre_vesting_forfeiture_rate,
                 post_vesting_turnover_rate=post_vesting_turnover_rate,
-                steps=50
+                steps=aligned_steps(S, K, T, vesting_years, v, m)
             )
             row.append(res["fair_value"])
         matrix.append(row)
@@ -133,17 +135,23 @@ def run_full_valuation(
 
     print(f"{'1. Black-Scholes (Contractual Life)':<36} | ${bsm_contractual:>11.2f} | {'Baseline (0.0%)':>22}")
     print(f"{'2. Black-Scholes (Expected Term SAB 107)':<36} | ${bsm_expected_life:>11.2f} | {diff_exp:>21.1f}%")
-    print(f"{'3. Hull-White Lattice (ASC 718 Benchmark)':<36} | ${lattice_results['fair_value']:>11.2f} | {diff_lat:>21.1f}%")
-    print(f"{'4. Monte Carlo Simulation (50k paths)':<36} | ${mc_results['fair_value']:>11.2f} | {diff_mc:>21.1f}%")
+    print(f"{'3. Hull-White Lattice (Fair Value)':<36} | ${lattice_results['fair_value']:>11.2f} | {diff_lat:>21.1f}%")
+    print(f"{'4. Monte Carlo (check of the lattice)':<36} | ${mc_results['fair_value']:>11.2f} | {diff_mc:>21.1f}%")
     print("=" * 78)
+    print(f"  Monte Carlo standard error: +/- ${mc_results['standard_error']:.2f}")
+    print(f"  Options expected to vest: {lattice_results['vesting_probability'] * 100:.1f}%. Expected cost per option granted: "
+          f"${lattice_results['expected_cost_per_grant']:.2f}")
+    print("  (Leavers before vesting change the number of options, not the fair value: IFRS 2 para. 19.)")
 
     print("\n[+] Analytical Greeks (Evaluated at Expected Life):")
     print(f"  Delta:  {greeks['delta_call']:+.4f} (dV/dS)    |  Gamma: {greeks['gamma']:.6f}")
     print(f"  Vega:   ${greeks['vega']:+.4f} / +1% vol  |  Theta: ${greeks['theta_call_daily']:.4f} / day")
     print(f"  Rho:    ${greeks['rho_call']:+.4f} / +1% r    |  d1:    {greeks['d1']:.4f}  |  d2: {greeks['d2']:.4f}")
 
-    print("\n[+] Monte Carlo Empirical Path Breakdown:")
+    print("\n[+] Monte Carlo Outcomes (risk-neutral, not a forecast):")
     print(f"  * Exercised Early (Post-Vesting S >= M*K): {mc_results['exercised_early_pct']}%")
+    print(f"  * Left After Vesting, Exercised:           {mc_results['left_exercised_pct']}%")
+    print(f"  * Left After Vesting, Worthless:           {mc_results['left_worthless_pct']}%")
     print(f"  * Exercised at Final Maturity:             {mc_results['exercised_at_maturity_pct']}%")
     print(f"  * Forfeited (Pre-Vesting Turnover):        {mc_results['forfeited_pct']}%")
     print(f"  * Expired Out-of-the-Money:                {mc_results['expired_worthless_pct']}%")
@@ -192,7 +200,7 @@ def main():
     parser.add_argument("--multiple", "-m", type=float, default=2.0, help="Early exercise multiple (default: 2.0)")
     parser.add_argument("--forfeiture", type=float, default=0.03, help="Pre-vesting forfeiture rate (default: 0.03)")
     parser.add_argument("--turnover", type=float, default=0.02, help="Post-vesting turnover rate (default: 0.02)")
-    parser.add_argument("--steps", type=int, default=100, help="Lattice steps (default: 100)")
+    parser.add_argument("--steps", type=int, default=300, help="Minimum lattice steps, adjusted so that a tree price lands on M*K (default: 300)")
     parser.add_argument("--sims", type=int, default=50000, help="Monte Carlo simulations (default: 50000)")
     parser.add_argument("--out", type=str, default="reports", help="Output directory (default: reports)")
 

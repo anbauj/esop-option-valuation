@@ -46,6 +46,39 @@ def crr_standard_american_call(
     return float(values[0])
 
 
+def aligned_steps(
+    S: float,
+    K: float,
+    T: float,
+    vesting_years: float,
+    sigma: float,
+    early_exercise_multiple: float,
+    min_steps: int = 300
+) -> int:
+    """
+    A number of steps (about min_steps or more) that fits the option's two special points:
+    a tree price lands on the exercise level M * K, and a step ends close to the vesting date.
+
+    With an arbitrary number of steps the level usually falls between two tree prices, the rule acts at
+    the higher one, and the value comes out too high (it zigzags as steps are added).
+    """
+    distance = math.log(early_exercise_multiple * K / S) if early_exercise_multiple * K > S else 0.0
+    if distance == 0.0:
+        return min_steps
+    fewest_moves = math.ceil(distance / sigma * math.sqrt(min_steps / T))
+    best_miss, best_steps = math.inf, min_steps
+    for moves in range(fewest_moves, fewest_moves + 4):
+        steps = math.floor((moves * sigma / distance) ** 2 * T)
+        if steps > 4 * min_steps:  # level less than one up-move away: aligning would need too many steps
+            break
+        dt = T / steps
+        late = math.ceil(vesting_years / dt - 1e-9) * dt - vesting_years
+        above = moves * sigma * math.sqrt(dt) - distance
+        if late + 3.0 * above < best_miss:
+            best_miss, best_steps = late + 3.0 * above, steps
+    return best_steps
+
+
 def esop_hull_white_lattice(
     S: float,
     K: float,
@@ -81,7 +114,10 @@ def esop_hull_white_lattice(
     Returns:
     --------
     Dict containing:
-      - 'fair_value': ESOP fair value per option
+      - 'fair_value': value of one option that vests. Leaving before vesting is not part of it:
+        IFRS 2 (para. 19), Ind AS 102 and ASC 718 adjust the number of options for that instead.
+      - 'vesting_probability': share of options expected to vest
+      - 'expected_cost_per_grant': fair_value * vesting_probability
       - 'vesting_step': Step index corresponding to vesting boundary
       - 'dt': Time delta per step
       - 'u', 'd', 'p': Lattice parameters
@@ -93,13 +129,12 @@ def esop_hull_white_lattice(
     p = (math.exp((r - q) * dt) - d) / (u - d)
     df = math.exp(-r * dt)
 
-    # Per-step survival / forfeiture probabilities
-    # Probability employee remains through dt pre-vesting
-    p_survive_pre = math.exp(-pre_vesting_forfeiture_rate * dt)
+    # Probability that the employee stays until the vesting date
+    vesting_probability = math.exp(-pre_vesting_forfeiture_rate * vesting_years)
     # Post-vesting turnover probability in dt
     p_exit_post = 1.0 - math.exp(-post_vesting_turnover_rate * dt)
 
-    vesting_step = int(math.ceil(vesting_years / dt))
+    vesting_step = int(math.ceil(vesting_years / dt - 1e-9))
     exercise_barrier = early_exercise_multiple * K
 
     # Node values array at terminal step N
@@ -124,29 +159,15 @@ def esop_hull_white_lattice(
         new_values = np.zeros(i + 1)
 
         if i < vesting_step:
-            # Pre-vesting: early exercise is legally forbidden.
-            # If employee leaves (rate pre_vesting_forfeiture_rate), unvested options are forfeited (value = 0).
-            # If employee stays, value is continuation.
-            new_values = p_survive_pre * continuation
+            # Pre-vesting: early exercise is not allowed, so the value is the continuation value.
+            # Leavers are handled by vesting_probability below, not in the price.
+            new_values = continuation
         else:
-            # Post-vesting: options are vested.
-            for j in range(i + 1):
-                s_node = st_prices[j]
-                node_intrinsic = intrinsic[j]
-                node_cont = continuation[j]
-
-                # Check Hull-White early exercise threshold
-                if s_node >= exercise_barrier:
-                    # Stock exceeded hurdle multiple M -> suboptimal employee early exercise
-                    new_values[j] = node_intrinsic
-                else:
-                    # Below barrier:
-                    # Employee may exit post-vesting with probability p_exit_post:
-                    # - If in the money, employee exercises to harvest intrinsic value.
-                    # - If out of the money, option expires unexercised.
-                    exit_payoff = node_intrinsic if node_intrinsic > 0 else 0.0
-                    hold_payoff = max(node_intrinsic, node_cont)
-                    new_values[j] = (1.0 - p_exit_post) * hold_payoff + p_exit_post * exit_payoff
+            # Post-vesting, at or above M * K: the employee exercises.
+            # Below it: the employee leaves with probability p_exit_post and takes the intrinsic value
+            # (zero if out of the money); otherwise the option is held, or exercised if that is worth more.
+            below = (1.0 - p_exit_post) * np.maximum(intrinsic, continuation) + p_exit_post * intrinsic
+            new_values = np.where(st_prices >= exercise_barrier * (1.0 - 1e-12), intrinsic, below)
 
         values = new_values
         if store_lattice:
@@ -157,6 +178,8 @@ def esop_hull_white_lattice(
 
     return {
         "fair_value": round(fair_value, 4),
+        "vesting_probability": round(vesting_probability, 4),
+        "expected_cost_per_grant": round(fair_value * vesting_probability, 4),
         "steps": steps,
         "dt": round(dt, 4),
         "u": round(u, 4),

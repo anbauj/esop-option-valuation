@@ -1,7 +1,6 @@
 """
 Excel Export Utility for ESOP & Option Valuation.
-Creates an audit-ready, institution-grade financial workbook with formatted tables,
-formulas, and sensitivity analysis.
+Creates a formatted workbook with the inputs, the model comparison and a sensitivity table.
 """
 
 import os
@@ -68,7 +67,7 @@ def export_valuation_to_excel(
     ws1["A1"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws1.merge_cells("A3:G3")
-    ws1["A3"] = "Compliance Standard: US GAAP ASC 718 / IFRS 2 / Ind AS 102 | Share-Based Payment Valuation"
+    ws1["A3"] = "Independent personal project, for learning. Method: grant-date fair value as in IFRS 2, Ind AS 102 and ASC 718. Not accounting advice."
     ws1["A3"].font = font_small
     ws1["A3"].alignment = Alignment(horizontal="center", vertical="center")
 
@@ -120,8 +119,8 @@ def export_valuation_to_excel(
 
     ws1[f"A{curr_row}"] = "Valuation Methodology"
     ws1[f"B{curr_row}"] = "Fair Value ($)"
-    ws1[f"C{curr_row}"] = "Discount to Contractual BSM"
-    ws1[f"D{curr_row}"] = "Accounting Treatment / Comments"
+    ws1[f"C{curr_row}"] = "Difference to Black-Scholes (full life)"
+    ws1[f"D{curr_row}"] = "Comments"
     for col in ["A", "B", "C", "D"]:
         ws1[f"{col}{curr_row}"].font = font_header
         ws1[f"{col}{curr_row}"].fill = header_fill
@@ -130,13 +129,16 @@ def export_valuation_to_excel(
     curr_row += 1
     bsm_contractual = bsm_results["contractual_bsm"]
     comp_rows = [
-        ("Black-Scholes (Contractual Life)", bsm_contractual, 0.0, "Overstates value: ignores early exercise & forfeiture"),
+        ("Black-Scholes (Contractual Life)", bsm_contractual, 0.0, "Overstates value: ignores early exercise"),
         ("Black-Scholes (Expected Term SAB 107/110)", bsm_results["expected_life_bsm"], 
          (bsm_results["expected_life_bsm"] - bsm_contractual) / bsm_contractual, "Simplified SEC method (midpoint of vesting & term)"),
         ("Hull-White Enhanced Binomial Lattice", lattice_results["fair_value"], 
-         (lattice_results["fair_value"] - bsm_contractual) / bsm_contractual, "RECOMMENDED (ASC 718 preferred): models vesting & M*K barrier"),
-        ("Monte Carlo Path Simulation (50k paths)", mc_results["fair_value"], 
-         (mc_results["fair_value"] - bsm_contractual) / bsm_contractual, f"Numerical validation (Std Err: ±${mc_results['standard_error']:.3f})")
+         (lattice_results["fair_value"] - bsm_contractual) / bsm_contractual, "Fair value of an option that vests: models vesting, the M*K level and leaving after vesting"),
+        (f"Monte Carlo Simulation ({mc_results['num_simulations']:,} paths)", mc_results["fair_value"], 
+         (mc_results["fair_value"] - bsm_contractual) / bsm_contractual, f"Check of the lattice with the same rules (standard error: ±${mc_results['standard_error']:.2f})"),
+        ("Expected cost per option granted", lattice_results["expected_cost_per_grant"],
+         (lattice_results["expected_cost_per_grant"] - bsm_contractual) / bsm_contractual,
+         f"Fair value x {lattice_results['vesting_probability']:.1%} expected to vest. Not a fair value")
     ]
 
     for meth, val, disc, comm in comp_rows:
@@ -170,7 +172,7 @@ def export_valuation_to_excel(
 
     # Key Takeaways Box
     curr_row += 1
-    ws1[f"A{curr_row}"] = "Audit Note: Under ASC 718, lattice models are superior to closed-form Black-Scholes because they capture the path-dependent economic value destroyed by pre-vesting forfeiture and risk-averse early exercise."
+    ws1[f"A{curr_row}"] = "Note: leaving before vesting does not lower the fair value. IFRS 2 (para. 19), Ind AS 102 and ASC 718 adjust the number of options that are expected to vest instead."
     ws1[f"A{curr_row}"].font = font_small
 
     # ==========================================
@@ -185,7 +187,7 @@ def export_valuation_to_excel(
     ws2["A1"].fill = navy_fill
     ws2["A1"].alignment = Alignment(horizontal="center", vertical="center")
 
-    ws2["A3"] = "Sensitivity: Volatility (Rows) vs. Early Exercise Hurdle Multiple M (Columns)"
+    ws2["A3"] = "Fair value of an option that vests: volatility (rows) and early-exercise multiple M (columns)"
     ws2["A3"].font = font_section
 
     multiples = sensitivity_data["multiples"]
@@ -239,7 +241,7 @@ def export_valuation_to_excel(
     ws3["A3"] = "Greek Measure"
     ws3["B3"] = "Value"
     ws3["C3"] = "Unit / Scale"
-    ws3["D3"] = "Interpretation in Valuation Engagement"
+    ws3["D3"] = "Meaning"
     for col in ["A", "B", "C", "D"]:
         ws3[f"{col}3"].font = font_header
         ws3[f"{col}3"].fill = header_fill

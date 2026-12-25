@@ -24,6 +24,8 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
 img{max-width:100%;border-radius:8px;background:#fff}
 .note{color:var(--mut);font-size:.9rem}.plot{height:380px}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+@media(max-width:700px){.panel{overflow-x:auto}}
 </style>
 </head>
 <body>
@@ -31,7 +33,7 @@ img{max-width:100%;border-radius:8px;background:#fff}
 <main>
 <p class="sub">Derivatives · Employee stock options · Python + in-browser lattice</p>
 <h1>What is an employee stock option really worth?</h1>
-<p class="sub">A plain Black–Scholes price assumes the holder waits until expiry. Employees can't exercise before vesting, often leave the company, and tend to exercise early once the stock has run up. This project prices those behaviours with a Hull–White (2004) binomial lattice and checks it against Black–Scholes and Monte Carlo. Every number on this page is computed live in your browser.</p>
+<p class="sub">A plain Black–Scholes price assumes the holder waits until expiry. Employees can't exercise before vesting, often leave the company, and tend to exercise early once the stock has run up. This project prices those behaviours with a Hull–White (2004) binomial lattice and checks it against Black–Scholes and Monte Carlo. The values and charts in section 1 are computed live in your browser.</p>
 
 <div class="grid" id="kpis"></div>
 
@@ -54,11 +56,14 @@ $$C = S e^{-qT}N(d_1) - K e^{-rT}N(d_2),\qquad d_{1,2}=\frac{\ln(S/K)+(r-q\pm\tf
 <p><b>"Simplified" expected term</b> (SEC SAB 107): replace \(T\) by \((T_{vest}+T)/2\). A quick heuristic, not a model of behaviour.</p>
 <p><b>Hull–White lattice</b>: a Cox–Ross–Rubinstein tree with \(u=e^{\sigma\sqrt{\Delta t}}\), \(d=1/u\), \(p=\frac{e^{(r-q)\Delta t}-d}{u-d}\), valued backwards with three overrides:</p>
 <ul>
-<li>Before vesting: no exercise, and the option survives a step with probability \(e^{-\lambda_{pre}\Delta t}\) (otherwise forfeited, value 0).</li>
+<li>Before vesting: no exercise, so the value is what it is worth to wait.</li>
 <li>After vesting, if \(S \ge M K\): exercised immediately (value \(S-K\)). This is the "suboptimal early exercise" multiple.</li>
 <li>Otherwise the employee leaves with probability \(1-e^{-\lambda_{post}\Delta t}\) and must exercise (or lose it if out of the money); if they stay, the option is held or exercised optimally.</li>
 </ul>
 $$V_{i,j} = (1-\pi)\max\!\big(S_{i,j}-K,\; e^{-r\Delta t}[pV_{i+1,j+1}+(1-p)V_{i+1,j}]\big) + \pi\,(S_{i,j}-K)^+$$
+<p><b>Leaving before vesting</b> is not part of the fair value. Under IFRS 2 (paragraph 19), Ind AS 102 and ASC 718 it changes the <i>number</i> of options expected to vest, so it is applied afterwards:</p>
+$$\text{expected cost per option granted} = V_{0,0}\; e^{-\lambda_{pre} T_{vest}}$$
+<p><b>Number of steps.</b> If \(M K\) falls between two tree prices, the rule acts at the higher one and the value comes out too high. The number of steps is chosen so that a tree price lands on \(M K\).</p>
 <p><b>Monte Carlo</b> (Python only, 50,000 GBM paths with the same rules) is used as an independent check of the lattice.</p>
 </div>
 
@@ -67,18 +72,22 @@ $$V_{i,j} = (1-\pi)\max\!\big(S_{i,j}-K,\; e^{-r\Delta t}[pV_{i+1,j+1}+(1-p)V_{i
 <tr><th>Method</th><th>Fair value</th><th>vs contractual BS</th></tr>
 <tr><td>Black–Scholes, full 7-year term</td><td>$45.02</td><td>—</td></tr>
 <tr><td>Black–Scholes, SAB 107 expected term (5 yrs)</td><td>$38.38</td><td>−14.7%</td></tr>
-<tr><td>Hull–White lattice (100 steps)</td><td>$37.51</td><td>−16.7%</td></tr>
-<tr><td>Monte Carlo, 50,000 paths</td><td>$37.77 ± 0.17</td><td>−16.1%</td></tr>
+<tr><td><b>Hull–White lattice: fair value</b></td><td><b>$40.63</b></td><td><b>−9.7%</b></td></tr>
+<tr><td>Monte Carlo, 50,000 paths (check)</td><td>$40.55 ± 0.26</td><td>−9.9%</td></tr>
+<tr><td>Expected cost per option granted: $40.63 × 91.4% expected to vest</td><td>$37.13</td><td>−17.5%</td></tr>
 </table>
-<p class="note">S = K = $100, T = 7 years, 3-year vesting, r = 6.5%, σ = 35%, q = 1%, M = 2.0, 3% pre-vesting forfeiture, 2% post-vesting exit rate. The lattice and Monte Carlo agree within about 1.5 standard errors; the remaining gap is mostly lattice discretisation of the barrier.</p></div>
+<p class="note">S = K = $100, T = 7 years, 3-year vesting, r = 6.5%, σ = 35%, q = 1%, M = 2.0, 3% pre-vesting forfeiture, 2% post-vesting exit rate. The lattice and Monte Carlo agree within one standard error.</p>
+<p class="note"><b>Correction, December 2026.</b> An earlier version of this page gave $37.51 (−16.7%) as the fair value and ±$0.17 as the simulation error. That value wrongly included employees who leave before vesting, and the error was ±$0.25. The <a href="https://github.com/anbauj/esop-option-valuation/blob/main/reports/ESOP_Valuation_Report.pdf">study report (PDF)</a> explains each correction with worked examples.</p></div>
 <img src="img/model_comparison_benchmark.png" alt="Model comparison">
 <p></p><img src="img/volatility_exercise_sensitivity.png" alt="Volatility and exercise sensitivity">
 <p></p><img src="img/monte_carlo_outcome_distribution.png" alt="Monte Carlo outcomes">
 
 <h2>4 · What I learned</h2>
 <div class="panel"><ul>
-<li>Behaviour, not volatility, drives most of the gap from Black–Scholes: early exercise at \(M=2\) removes the most valuable right tail.</li>
-<li>The SAB 107 shortcut lands close to the lattice in the base case, but the agreement is a coincidence of parameters. Move \(M\) or σ above and the two separate.</li>
+<li>Early exercise makes about nine tenths of the gap between Black–Scholes and the fair value: at \(M=2\) it cuts off the most valuable right tail. Leaving after vesting takes only about $0.37.</li>
+<li>Leaving before vesting lowers the cost to the company, but not the fair value of an option. Mixing the two up counts the leavers twice.</li>
+<li>The SAB 107 shortcut is $2.25 too low here. With \(M=1.5\) it is about $1.35 too high instead, because it knows nothing about when people exercise.</li>
+<li>Two methods that agree are only good evidence if each has been checked on its own. My first lattice and simulation agreed, and both were wrong.</li>
 <li>Lower \(M\) lowers value monotonically; as \(M\to\infty\) and exit rates → 0 the lattice converges to an American call, which with a small dividend is close to Black–Scholes.</li>
 <li>Limitations: constant volatility and rates, exit rates independent of the stock price, and no dilution adjustment. Inputs are illustrative, not a valuation of any real company's grants.</li>
 </ul></div>
@@ -90,10 +99,14 @@ const defs=[["S","Stock price ($)",20,300,1],["K","Strike ($)",20,300,1],["T","C
 const pct=k=>"srqfe".includes(k);
 function N(x){const t=1/(1+.2316419*Math.abs(x)),d=.3989423*Math.exp(-x*x/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p}
 function bs(S,K,T,r,s,q){if(T<=0)return Math.max(0,S-K);const d1=(Math.log(S/K)+(r-q+s*s/2)*T)/(s*Math.sqrt(T));return S*Math.exp(-q*T)*N(d1)-K*Math.exp(-r*T)*N(d1-s*Math.sqrt(T))}
-function hw(o,n=100,keep=false){const{S,K,T,V,r,s,q,M,f,e}=o,dt=T/n,u=Math.exp(s*Math.sqrt(dt)),d=1/u,p=(Math.exp((r-q)*dt)-d)/(u-d),df=Math.exp(-r*dt),ps=Math.exp(-f*dt),pe=1-Math.exp(-e*dt),vs=Math.ceil(V/dt-1e-9),B=M*K;
- let v=[];for(let j=0;j<=n;j++)v.push(Math.max(0,S*u**j*d**(n-j)-K));const reg=[];
- for(let i=n-1;i>=0;i--){const nv=[],rg=[];for(let j=0;j<=i;j++){const st=S*u**j*d**(i-j),iv=Math.max(0,st-K),c=df*(p*v[j+1]+(1-p)*v[j]);
-  if(i<vs){nv.push(ps*c);rg.push(0)}else if(st>=B){nv.push(iv);rg.push(2)}else{nv.push((1-pe)*Math.max(iv,c)+pe*iv);rg.push(1)}}
+// steps for which a tree price lands on M*K and a step ends close to the vesting date (same rule as aligned_steps in Python)
+function steps(o,min=300){const L=o.M*o.K>o.S?Math.log(o.M*o.K/o.S):0;if(!L)return min;const a=Math.ceil(L/o.s*Math.sqrt(min/o.T));let miss=Infinity,best=min;
+ for(let j=a;j<a+4;j++){const n=Math.floor((j*o.s/L)**2*o.T);if(n>4*min)break;const dt=o.T/n,m=Math.ceil(o.V/dt-1e-9)*dt-o.V+3*(j*o.s*Math.sqrt(dt)-L);if(m<miss){miss=m;best=n}}return best}
+// fair value of an option that vests; leaving before vesting (f) is applied afterwards
+function hw(o,n=steps(o),keep=false){const{S,K,T,V,r,s,q,M,e}=o,dt=T/n,u=Math.exp(s*Math.sqrt(dt)),d=1/u,p=(Math.exp((r-q)*dt)-d)/(u-d),df=Math.exp(-r*dt),pe=1-Math.exp(-e*dt),vs=Math.ceil(V/dt-1e-9),B=M*K*(1-1e-12),px=[];for(let k=-n;k<=n;k++)px.push(S*u**k);
+ let v=[];for(let j=0;j<=n;j++)v.push(Math.max(0,px[2*j]-K));const reg=[];
+ for(let i=n-1;i>=0;i--){const nv=[],rg=[];for(let j=0;j<=i;j++){const st=px[n+2*j-i],iv=Math.max(0,st-K),c=df*(p*v[j+1]+(1-p)*v[j]);
+  if(i<vs){nv.push(c);rg.push(0)}else if(st>=B){nv.push(iv);rg.push(2)}else{nv.push((1-pe)*Math.max(iv,c)+pe*iv);rg.push(1)}}
   v=nv;if(keep)reg.unshift(rg)}
  return keep?{v:v[0],reg,u,d}:v[0]}
 const lay=(t,x,y)=>({title:{text:t,font:{size:14}},paper_bgcolor:"#171d24",plot_bgcolor:"#171d24",font:{color:"#e6e9ed"},margin:{l:55,r:15,t:40,b:45},xaxis:{title:x,gridcolor:"#2a323c"},yaxis:{title:y,gridcolor:"#2a323c"},legend:{orientation:"h",y:-.25}});
@@ -103,12 +116,12 @@ defs.forEach(([k,l,a,b,st])=>{ctl.insertAdjacentHTML("beforeend",`<div><label>${
 function fmt(k){return pct(k)?(P[k]*100).toFixed(1)+"%":P[k]}
 function draw(){defs.forEach(([k])=>document.getElementById("o_"+k).textContent=fmt(k));
  if(P.V>P.T){P.V=P.T}
- const b=bs(P.S,P.K,P.T,P.r,P.s,P.q),se=bs(P.S,P.K,(P.V+P.T)/2,P.r,P.s,P.q),h=hw(P,200);
- document.getElementById("kpis").innerHTML=[["Black–Scholes (full term)",b,"#257de0"],["Black–Scholes (SAB 107 term)",se,"#f2a600"],["Hull–White lattice",h,"#00b894"]].map(([l,x,c])=>`<div class="kpi"><span>${l}</span><b style="color:${c}">$${x.toFixed(2)}</b></div>`).join("");
- document.getElementById("haircut").textContent=`Employee behaviour cuts the value by ${((1-h/b)*100).toFixed(1)}% relative to plain Black–Scholes (lattice uses 200 steps).`;
- const vols=[],a=[],c=[],z=[];for(let s=.1;s<=.901;s+=.025){vols.push(s*100);a.push(bs(P.S,P.K,P.T,P.r,s,P.q));c.push(bs(P.S,P.K,(P.V+P.T)/2,P.r,s,P.q));z.push(hw({...P,s},120))}
+ const b=bs(P.S,P.K,P.T,P.r,P.s,P.q),se=bs(P.S,P.K,(P.V+P.T)/2,P.r,P.s,P.q),h=hw(P),vest=Math.exp(-P.f*P.V);
+ document.getElementById("kpis").innerHTML=[["Black–Scholes (full term)",b,"#257de0"],["Black–Scholes (SAB 107 term)",se,"#f2a600"],["Fair value: Hull–White lattice",h,"#00b894"],["Expected cost per option granted",h*vest,"#9aa4af"]].map(([l,x,c])=>`<div class="kpi"><span>${l}</span><b style="color:${c}">$${x.toFixed(2)}</b></div>`).join("");
+ document.getElementById("haircut").textContent=`Early exercise and leaving after vesting cut the fair value by ${Math.max(0,(1-h/b)*100).toFixed(1)}% relative to plain Black–Scholes. ${(vest*100).toFixed(1)}% of the options are expected to vest, so the average cost per option granted is $${(h*vest).toFixed(2)}.`;
+ const vols=[],a=[],c=[],z=[];for(let s=.1;s<=.901;s+=.025){vols.push(s*100);a.push(bs(P.S,P.K,P.T,P.r,s,P.q));c.push(bs(P.S,P.K,(P.V+P.T)/2,P.r,s,P.q));z.push(hw({...P,s},steps({...P,s},100)))}
  Plotly.react("pVol",[{x:vols,y:a,name:"BS full term",line:{color:"#257de0"}},{x:vols,y:c,name:"BS SAB 107",line:{color:"#f2a600",dash:"dot"}},{x:vols,y:z,name:"Hull–White",line:{color:"#00b894",width:3}}],lay("Value vs volatility","σ (%)","$ per option"),{displayModeBar:false,responsive:true});
- const ms=[],mv=[];for(let m=1.1;m<=5.01;m+=.1){ms.push(m);mv.push(hw({...P,M:m},120))}
+ const ms=[],mv=[];for(let m=1.1;m<=5.01;m+=.1){ms.push(m);mv.push(hw({...P,M:m},steps({...P,M:m},100)))}
  Plotly.react("pM",[{x:ms,y:mv,name:"Hull–White",line:{color:"#00b894",width:3}},{x:[1.1,5],y:[b,b],name:"BS full term",line:{color:"#257de0",dash:"dash"}}],lay("Value vs early-exercise multiple","M (exercise when S ≥ M·K)","$ per option"),{displayModeBar:false,responsive:true});
  const n=40,t=hw(P,n,true),xs=[],ys=[],cs=[];
  t.reg.forEach((row,i)=>row.forEach((g,j)=>{xs.push(i*P.T/n);ys.push(P.S*t.u**j*t.d**(i-j));cs.push(["#55606b","#257de0","#f47230"][g])}));
